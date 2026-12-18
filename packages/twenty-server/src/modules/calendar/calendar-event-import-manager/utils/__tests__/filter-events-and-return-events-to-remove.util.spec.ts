@@ -1,6 +1,7 @@
 import { filterEventsAndReturnEventsToRemove } from 'src/modules/calendar/calendar-event-import-manager/utils/filter-events-and-return-events-to-remove.util';
 import { buildFetchedCalendarEvent } from 'src/modules/calendar/calendar-event-import-manager/utils/__tests__/build-fetched-calendar-event.test-util';
 import { type FetchedCalendarEvent } from 'src/modules/calendar/common/types/fetched-calendar-event.type';
+import { type InternalIdentities } from 'src/modules/messaging/message-import-manager/types/internal-identities.type';
 
 const buildParticipant = (handle: string) => ({
   handle,
@@ -15,12 +16,14 @@ const filterEvents = ({
   blocklist = [],
   excludePrivateEvents = false,
   isInternalMessagesImportEnabled = false,
+  internalIdentities,
 }: {
   primaryHandle?: string;
   events: FetchedCalendarEvent[];
   blocklist?: string[];
   excludePrivateEvents?: boolean;
   isInternalMessagesImportEnabled?: boolean;
+  internalIdentities?: InternalIdentities;
 }) =>
   filterEventsAndReturnEventsToRemove({
     primaryHandle,
@@ -29,6 +32,7 @@ const filterEvents = ({
     blocklist,
     excludePrivateEvents,
     isInternalMessagesImportEnabled,
+    internalIdentities,
   });
 
 describe('filterEventsAndReturnEventsToRemove', () => {
@@ -163,5 +167,42 @@ describe('filterEventsAndReturnEventsToRemove', () => {
 
     expect(filteredEvents).toEqual([]);
     expect(eventsToRemove).toEqual([cancelledInternalEvent]);
+  });
+
+  it('should treat an event with teammates on other domains or personal emails as internal', () => {
+    const teamEvent = buildFetchedCalendarEvent({
+      id: 'team',
+      organizerHandle: 'founder@gmail.com',
+      participants: [
+        buildParticipant('me@acme.com'),
+        buildParticipant('partner@acme-ventures.com'),
+        buildParticipant('founder@gmail.com'),
+      ],
+    });
+    const clientEvent = buildFetchedCalendarEvent({
+      id: 'client',
+      organizerHandle: 'founder@gmail.com',
+      participants: [
+        buildParticipant('me@acme.com'),
+        buildParticipant('client@customer.com'),
+      ],
+    });
+
+    const withoutIdentities = filterEvents({
+      events: [teamEvent, clientEvent],
+    });
+
+    expect(withoutIdentities.filteredEvents).toEqual([teamEvent, clientEvent]);
+
+    const { filteredEvents, eventsToRemove } = filterEvents({
+      events: [teamEvent, clientEvent],
+      internalIdentities: {
+        domains: ['acme-ventures.com'],
+        handles: ['founder@gmail.com'],
+      },
+    });
+
+    expect(filteredEvents).toEqual([clientEvent]);
+    expect(eventsToRemove).toEqual([teamEvent]);
   });
 });

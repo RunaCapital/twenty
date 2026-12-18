@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
-import { isDefined } from 'twenty-shared/utils';
+import { isDefined, isWorkEmail } from 'twenty-shared/utils';
 import { Repository } from 'typeorm';
 
 import { InjectCacheStorage } from 'src/engine/core-modules/cache-storage/decorators/cache-storage.decorator';
@@ -27,6 +27,7 @@ import {
   MessageImportSyncStep,
 } from 'src/modules/messaging/message-import-manager/services/messaging-import-exception-handler.service';
 import { MessagingSaveMessagesAndEnqueueContactCreationService } from 'src/modules/messaging/message-import-manager/services/messaging-save-messages-and-enqueue-contact-creation.service';
+import { InternalIdentitiesService } from 'src/modules/messaging/message-import-manager/services/internal-identities.service';
 import { filterEmails } from 'src/modules/messaging/message-import-manager/utils/filter-emails.util';
 import { MessagingMonitoringService } from 'src/modules/messaging/monitoring/services/messaging-monitoring.service';
 import { type WorkspaceMemberWorkspaceEntity } from 'src/modules/workspace-member/standard-objects/workspace-member.workspace-entity';
@@ -52,6 +53,7 @@ export class MessagingMessagesImportService {
     @InjectRepository(UserWorkspaceEntity)
     private readonly userWorkspaceRepository: Repository<UserWorkspaceEntity>,
     private readonly workspaceInternalImportService: WorkspaceInternalImportService,
+    private readonly internalIdentitiesService: InternalIdentitiesService,
     private readonly twentyConfigService: TwentyConfigService,
   ) {}
 
@@ -188,6 +190,17 @@ export class MessagingMessagesImportService {
               workspaceId,
             });
 
+          const internalIdentities =
+            !isInternalImportEnabled && isWorkEmail(messageChannel.handle)
+              ? await this.internalIdentitiesService.getInternalIdentities({
+                  workspaceId,
+                  primaryHandle: messageChannel.handle,
+                  participantHandles: allMessages.flatMap((message) =>
+                    message.participants.map(({ handle }) => handle),
+                  ),
+                })
+              : undefined;
+
           const messagesToSave = filterEmails(
             messageChannel.handle,
             [...connectedAccount.handleAliases],
@@ -197,6 +210,7 @@ export class MessagingMessagesImportService {
               .filter(isDefined),
             messageChannel.excludeGroupEmails,
             isInternalImportEnabled,
+            internalIdentities,
           );
 
           if (messagesToSave.length > 0) {

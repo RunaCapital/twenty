@@ -1,5 +1,6 @@
 import { isWorkEmail } from 'twenty-shared/utils';
 
+import { type InternalIdentities } from 'src/modules/messaging/message-import-manager/types/internal-identities.type';
 import { type MessageWithParticipants } from 'src/modules/messaging/message-import-manager/types/message.type';
 import { filterOutBlocklistedMessages } from 'src/modules/messaging/message-import-manager/utils/filter-out-blocklisted-messages.util';
 import { filterOutIcsAttachments } from 'src/modules/messaging/message-import-manager/utils/filter-out-ics-attachments.util';
@@ -14,6 +15,7 @@ export const filterEmails = (
   blocklist: string[],
   excludeGroupEmails: boolean = true,
   isInternalMessagesImportEnabled: boolean = false,
+  internalIdentities?: InternalIdentities,
 ) => {
   const messagesWithoutIcsAttachments = filterOutIcsAttachments(messages);
 
@@ -32,7 +34,11 @@ export const filterEmails = (
     isWorkEmail(primaryHandle) && !isInternalMessagesImportEnabled;
 
   const messagesWithoutInternals = shouldFilterOutInternals
-    ? filterOutInternals({ primaryHandle, items: messagesWithoutBlocklisted })
+    ? filterOutInternals({
+        primaryHandle,
+        items: messagesWithoutBlocklisted,
+        internalIdentities,
+      })
     : messagesWithoutBlocklisted;
 
   if (!excludeGroupEmails) {

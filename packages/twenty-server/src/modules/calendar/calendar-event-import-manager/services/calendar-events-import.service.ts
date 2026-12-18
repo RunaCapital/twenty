@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
-import { isDefined } from 'twenty-shared/utils';
+import { isDefined, isWorkEmail } from 'twenty-shared/utils';
 import { Any, Repository } from 'typeorm';
 
 import { InjectCacheStorage } from 'src/engine/core-modules/cache-storage/decorators/cache-storage.decorator';
@@ -29,6 +29,7 @@ import { CalendarSaveEventsService } from 'src/modules/calendar/calendar-event-i
 import { filterEventsAndReturnEventsToRemove } from 'src/modules/calendar/calendar-event-import-manager/utils/filter-events-and-return-events-to-remove.util';
 import { CalendarChannelSyncStatusService } from 'src/modules/calendar/common/services/calendar-channel-sync-status.service';
 import { type CalendarChannelEventAssociationWorkspaceEntity } from 'src/modules/calendar/common/standard-objects/calendar-channel-event-association.workspace-entity';
+import { InternalIdentitiesService } from 'src/modules/messaging/message-import-manager/services/internal-identities.service';
 import { EmailAliasManagerService } from 'src/modules/connected-account/email-alias-manager/services/email-alias-manager.service';
 import { type WorkspaceMemberWorkspaceEntity } from 'src/modules/workspace-member/standard-objects/workspace-member.workspace-entity';
 
@@ -48,6 +49,7 @@ export class CalendarEventsImportService {
     @InjectRepository(UserWorkspaceEntity)
     private readonly userWorkspaceRepository: Repository<UserWorkspaceEntity>,
     private readonly workspaceInternalImportService: WorkspaceInternalImportService,
+    private readonly internalIdentitiesService: InternalIdentitiesService,
   ) {}
 
   public async processCalendarEventsImport(
@@ -133,6 +135,20 @@ export class CalendarEventsImportService {
               workspaceId,
             });
 
+          const internalIdentities =
+            !isInternalImportEnabled && isWorkEmail(calendarChannel.handle)
+              ? await this.internalIdentitiesService.getInternalIdentities({
+                  workspaceId,
+                  primaryHandle: calendarChannel.handle,
+                  participantHandles: calendarEvents.flatMap((event) => [
+                    ...event.participants.map(({ handle }) => handle),
+                    ...(isDefined(event.organizerHandle)
+                      ? [event.organizerHandle]
+                      : []),
+                  ]),
+                })
+              : undefined;
+
           const { filteredEvents, eventsToRemove } =
             filterEventsAndReturnEventsToRemove({
               primaryHandle: calendarChannel.handle,
@@ -143,6 +159,7 @@ export class CalendarEventsImportService {
                 .filter(isDefined),
               excludePrivateEvents: calendarChannel.excludePrivateEvents,
               isInternalMessagesImportEnabled: isInternalImportEnabled,
+              internalIdentities,
             });
 
           const eventExternalIdsToRemove = eventsToRemove.map(

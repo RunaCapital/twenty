@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { ApprovedAccessDomainEntity } from 'src/engine/core-modules/approved-access-domain/approved-access-domain.entity';
+import { InternalIdentitiesService } from 'src/modules/messaging/message-import-manager/services/internal-identities.service';
 import { FeatureFlagModule } from 'src/engine/core-modules/feature-flag/feature-flag.module';
 import { FileEntity } from 'src/engine/core-modules/file/entities/file.entity';
 import { FilesFieldModule } from 'src/engine/core-modules/file/files-field/files-field.module';
@@ -67,6 +69,7 @@ import { BlocklistRepository } from 'src/modules/blocklist/repositories/blocklis
     MessagingRemoteAttachmentModule,
     MessagingCommonModule,
     TypeOrmModule.forFeature([
+      ApprovedAccessDomainEntity,
       WorkspaceEntity,
       MessageChannelEntity,
       MessageFolderEntity,
@@ -83,6 +86,9 @@ import { BlocklistRepository } from 'src/modules/blocklist/repositories/blocklis
   providers: [
     BlocklistRepository,
     WorkspaceInternalImportService,
+    InternalIdentitiesService,
+    provideWorkspaceScopedRepository(ApprovedAccessDomainEntity),
+    provideWorkspaceScopedRepository(ConnectedAccountEntity),
     provideWorkspaceScopedRepository(MessageChannelEntity),
     MessagingMessageListFetchCronCommand,
     MessagingMessagesImportCronCommand,

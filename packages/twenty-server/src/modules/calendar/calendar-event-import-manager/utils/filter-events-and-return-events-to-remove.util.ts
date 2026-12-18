@@ -3,6 +3,7 @@ import { isWorkEmail } from 'twenty-shared/utils';
 import { filterOutBlocklistedEvents } from 'src/modules/calendar/calendar-event-import-manager/utils/filter-out-blocklisted-events.util';
 import { filterOutInternalEvents } from 'src/modules/calendar/calendar-event-import-manager/utils/filter-out-internal-events.util';
 import { type FetchedCalendarEvent } from 'src/modules/calendar/common/types/fetched-calendar-event.type';
+import { type InternalIdentities } from 'src/modules/messaging/message-import-manager/types/internal-identities.type';
 
 export const filterEventsAndReturnEventsToRemove = ({
   primaryHandle,
@@ -11,6 +12,7 @@ export const filterEventsAndReturnEventsToRemove = ({
   blocklist,
   excludePrivateEvents,
   isInternalMessagesImportEnabled,
+  internalIdentities,
 }: {
   primaryHandle: string;
   handleAliases: string[];
@@ -18,6 +20,7 @@ export const filterEventsAndReturnEventsToRemove = ({
   blocklist: string[];
   excludePrivateEvents: boolean;
   isInternalMessagesImportEnabled: boolean;
+  internalIdentities?: InternalIdentities;
 }): {
   filteredEvents: FetchedCalendarEvent[];
   eventsToRemove: FetchedCalendarEvent[];
@@ -36,6 +39,7 @@ export const filterEventsAndReturnEventsToRemove = ({
       ? filterOutInternalEvents({
           primaryHandle,
           events: eventsWithoutBlocklisted,
+          internalIdentities,
         })
       : eventsWithoutBlocklisted,
   );

@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { ApprovedAccessDomainEntity } from 'src/engine/core-modules/approved-access-domain/approved-access-domain.entity';
+import { InternalIdentitiesService } from 'src/modules/messaging/message-import-manager/services/internal-identities.service';
 import { FeatureFlagModule } from 'src/engine/core-modules/feature-flag/feature-flag.module';
 import { PendingWakeUpModule } from 'src/engine/core-modules/pending-wake-up/pending-wake-up.module';
 import { WorkspaceInternalImportService } from 'src/engine/core-modules/workspace/services/workspace-internal-import.service';
@@ -44,6 +46,7 @@ import { BlocklistRepository } from 'src/modules/blocklist/repositories/blocklis
     WorkspaceCacheModule,
     CalendarEventParticipantManagerModule,
     TypeOrmModule.forFeature([
+      ApprovedAccessDomainEntity,
       WorkspaceEntity,
       CalendarChannelEntity,
       ConnectedAccountEntity,
@@ -61,6 +64,9 @@ import { BlocklistRepository } from 'src/modules/blocklist/repositories/blocklis
   providers: [
     BlocklistRepository,
     WorkspaceInternalImportService,
+    InternalIdentitiesService,
+    provideWorkspaceScopedRepository(ApprovedAccessDomainEntity),
+    provideWorkspaceScopedRepository(ConnectedAccountEntity),
     provideWorkspaceScopedRepository(CalendarChannelEntity),
     CalendarEventsImportService,
     CalendarFetchEventsService,
