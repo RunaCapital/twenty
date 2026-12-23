@@ -1,0 +1,91 @@
+name: Runa image
+
+# Branch runa/vX.Y.Z = official release + our patches. Every push is tested;
+# only a tag runa-vX.Y.Z-N publishes ghcr.io/runacapital/twenty:vX.Y.Z-runaN.
+# Nothing here deploys: the image tag on prod is changed by hand in Coolify.
+on:
+  push:
+    branches: ['runa/**']
+    tags: ['runa-v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runa-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: ./.github/actions/yarn-install
+      - name: Server unit tests
+        run: npx nx run twenty-server:test:ci --shard=${{ matrix.shard }}/4
+      - name: Type check
+        if: matrix.shard == 1
+        run: npx nx run twenty-server:typecheck
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: Fetch the official release
+        run: |
+          ref="refs/tags/twenty/$(cat runa/VERSION)"
+          git fetch --depth 1 https://github.com/twentyhq/twenty.git "$ref:$ref"
+      - uses: ./.github/actions/yarn-install
+      - run: npx nx run-many -t build -p twenty-shared twenty-emails twenty-client-sdk
+      - run: runa/build.sh twenty-runa:test --load
+      - name: Smoke test, empty database
+        run: SMOKE_LOG=smoke-empty.log runa/smoke.sh twenty-runa:test
+      - name: Smoke test, database created by the version on prod
+        run: SMOKE_LOG=smoke-upgrade.log runa/smoke.sh twenty-runa:test "$(cat runa/PROD_IMAGE)"
+      - name: Is the patch still needed?
+        run: |
+          if SMOKE_LOG=smoke-official.log runa/smoke.sh "twentycrm/twenty:$(cat runa/VERSION)"; then
+            echo "::notice::The official image passes the smoke test: the patch can be dropped."
+          fi
+      - name: Save the image
+        if: startsWith(github.ref, 'refs/tags/runa-v')
+        run: docker save twenty-runa:test | zstd -T0 -o image.tar.zst
+      - if: startsWith(github.ref, 'refs/tags/runa-v')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: image, path: image.tar.zst, retention-days: 1 }
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: smoke-logs, path: 'smoke-*.log', retention-days: 7 }
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/runa-v')
+    needs: [unit, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: image }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          REF: ${{ github.ref_name }}
+        run: |
+          # runa-v2.69.0-1 -> v2.69.0-runa1; a published tag is never replaced
+          name="${REF#runa-}"; image="ghcr.io/runacapital/twenty:${name%-*}-runa${name##*-}"
+          docker login ghcr.io -u "$ACTOR" --password-stdin <<<"$GH_TOKEN"
+          if docker manifest inspect "$image" >/dev/null 2>&1; then echo "$image exists"; exit 1; fi
+          zstd -dc image.tar.zst | docker load
+          docker tag twenty-runa:test "$image"; docker push "$image"
+          echo "Published $image" >> "$GITHUB_STEP_SUMMARY"

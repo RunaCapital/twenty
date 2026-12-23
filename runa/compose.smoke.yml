@@ -1,0 +1,28 @@
+# Throwaway stack for runa/smoke.sh. No published ports, no real credentials.
+x-env: &env
+  PG_DATABASE_URL: postgres://postgres:postgres@db:5432/default
+  REDIS_URL: redis://redis:6379
+  SERVER_URL: http://localhost:3000
+  APP_SECRET: smoke-test-only
+  ENCRYPTION_KEY: smoke-test-only-encryption-key
+  STORAGE_TYPE: local
+  DISABLE_CRON_JOBS_REGISTRATION: "true"
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: default }
+    healthcheck: { test: pg_isready -U postgres, interval: 2s, retries: 30 }
+  redis:
+    image: redis:8
+    command: ["--maxmemory-policy", "noeviction"]
+  server:
+    image: ${IMAGE}
+    environment: { <<: *env, NODE_PORT: 3000 }
+    volumes: ["./smoke.js:/app/packages/twenty-server/smoke.js:ro"]
+    depends_on: { db: { condition: service_healthy }, redis: { condition: service_started } }
+    healthcheck: { test: "curl -fsS http://localhost:3000/healthz", interval: 3s, retries: 100 }
+  worker:
+    image: ${IMAGE}
+    command: ["yarn", "worker:prod"]
+    environment: { <<: *env, DISABLE_DB_MIGRATIONS: "true" }
+    depends_on: { server: { condition: service_healthy } }
